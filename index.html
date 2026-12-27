@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>KTU 2024 Engineering Graphics — 3-Stage Solid Projection App</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --border: #334155;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent2: #f59e0b;
+    --green: #10b981;
+    --pink: #f43f5e;
+    --canvas-bg: #ffffff;
+  }
+  * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); display: flex; flex-direction: column; min-height: 100vh; }
+  header {
+    background: #020617; border-bottom: 1px solid var(--border); padding: 12px 20px;
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  header h1 { margin: 0; font-size: 1.05rem; color: var(--accent); letter-spacing: 0.3px; }
+  header span { font-size: 0.8rem; color: var(--muted); }
+  .layout { display: grid; grid-template-columns: 330px 1fr; flex: 1; }
+  @media (max-width: 920px) { .layout { grid-template-columns: 1fr; } }
+  .sidebar {
+    background: var(--panel); border-right: 1px solid var(--border); padding: 14px;
+    display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
+  }
+  .group { background: rgba(15,23,42,0.55); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+  .group label { display: block; font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; text-transform: uppercase; }
+  select, input[type="range"] { width: 100%; }
+  select {
+    background: #0f172a; color: var(--text); border: 1px solid var(--border);
+    padding: 7px 8px; border-radius: 6px; font-size: 0.88rem; margin-bottom: 8px;
+  }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+  .btn-group { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  button {
+    background: #0f172a; color: var(--text); border: 1px solid var(--border);
+    padding: 7px 6px; border-radius: 6px; cursor: pointer; font-size: 0.8rem; font-weight: 600;
+  }
+  button.active { background: var(--accent); color: #020617; border-color: var(--accent); }
+  button.play-btn { background: var(--green); color: #020617; border: none; padding: 9px 14px; font-size: 0.88rem; }
+  .val-badge { float: right; color: var(--accent); font-weight: 700; }
+  .main { display: flex; flex-direction: column; padding: 14px; gap: 12px; }
+  .views { display: grid; grid-template-columns: 1.05fr 1.35fr; gap: 12px; flex: 1; min-height: 480px; }
+  @media (max-width: 760px) { .views { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .card-head {
+    padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 0.8rem;
+    font-weight: 600; display: flex; justify-content: space-between; color: var(--muted);
+  }
+  canvas { width: 100%; height: 100%; display: block; background: var(--canvas-bg); touch-action: none; }
+  #canvas3d { background: #0b1120; }
+  .info-bar {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 14px; font-size: 0.85rem; line-height: 1.45; color: #e2e8f0;
+  }
+  .info-bar strong { color: var(--accent2); }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>KTU 2024 Engineering Graphics — 3-Stage Solid Projection Simulator</h1>
+    <span>First-Angle Orthographic Projection • All 13 Solids • Live Angle Arcs &amp; Full Corner Naming</span>
+  </div>
+  <button class="play-btn" id="animBtn">▶ Animate Stages 1 → 3</button>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="group">
+      <label>1. Select Solid (KTU Syllabus)</label>
+      <select id="solidType">
+        <optgroup label="Blocks &amp; All 4 Basic Prisms">
+          <option value="cube">Cube (a = 35 mm)</option>
+          <option value="cuboid">Cuboid (30 × 45 × 65 mm)</option>
+          <option value="prism3">Triangular Prism</option>
+          <option value="prism4">Square Prism</option>
+          <option value="prism5" selected>Pentagonal Prism</option>
+          <option value="prism6">Hexagonal Prism</option>
+        </optgroup>
+        <optgroup label="All 4 Basic Pyramids">
+          <option value="pyr3">Triangular Pyramid</option>
+          <option value="pyr4">Square Pyramid</option>
+          <option value="pyr5">Pentagonal Pyramid</option>
+          <option value="pyr6">Hexagonal Pyramid</option>
+        </optgroup>
+        <optgroup label="Solids of Revolution">
+          <option value="cylinder">Cylinder</option>
+          <option value="cone">Cone</option>
+        </optgroup>
+      </select>
+
+      <label>2. Reference Plane (Resting On)</label>
+      <select id="refPlane">
+        <option value="HP" selected>Resting ON HP (Base on HP in Stage 1)</option>
+        <option value="VP">Resting ON VP (Base on VP in Stage 1)</option>
+      </select>
+
+      <label>3. Stage 1 Base Edge Orientation</label>
+      <select id="baseOrient">
+        <option value="perp" selected>Base Edge ⊥ to Reference Plane (Edge Tilt)</option>
+        <option value="corner">Corner on Right (Corner / Slant Edge Tilt)</option>
+        <option value="para">Base Edge ∥ to XY Line</option>
+      </select>
+
+      <label>4. Stage 2 Resting Condition</label>
+      <select id="restCond">
+        <option value="edge" selected>Resting on Base Edge</option>
+        <option value="corner">Resting on Base Corner</option>
+        <option value="longEdge">Longer / Slant Edge or Generator on Plane</option>
+        <option value="face">Rectangular / Triangular Face on Plane</option>
+      </select>
+    </div>
+
+    <div class="group">
+      <label>Stage Selector</label>
+      <div class="btn-group" id="stageBtns">
+        <button data-stage="1">Stage 1</button>
+        <button data-stage="2">Stage 2</button>
+        <button data-stage="3" class="active">Stage 3</button>
+        <button data-stage="all">All 3</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <label>Stage 2 Tilt Angle (θ to HP / φ to VP) <span class="val-badge" id="thetaVal">35°</span></label>
+      <input type="range" id="thetaSlider" min="0" max="90" value="35" />
+
+      <label style="margin-top:8px;">Stage 3 Rotation Angle (φ / θ) <span class="val-badge" id="phiVal">45°</span></label>
+      <input type="range" id="phiSlider" min="0" max="90" value="45" />
+
+      <label style="margin-top:8px;">Stage 3 Axis / Edge Condition</label>
+      <select id="stage3Mode">
+        <option value="edge" selected>Resting Edge / Top-View Axis at Angle φ</option>
+        <option value="parallel">Resting Edge Parallel to XY (φ = 0°)</option>
+        <option value="trueAxis">True Axis Inclined at φ (Apparent β Locus)</option>
+      </select>
+    </div>
+
+    <div class="group">
+      <label>Dimensions (mm)</label>
+      <div class="row">
+        <div>
+          <label>Base Side / Dia <span class="val-badge" id="baseVal">32</span></label>
+          <input type="range" id="baseSlider" min="20" max="45" value="32" />
+        </div>
+        <div>
+          <label>Axis Height <span class="val-badge" id="heightVal">65</span></label>
+          <input type="range" id="heightSlider" min="40" max="85" value="65" />
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="views">
+      <div class="card">
+        <div class="card-head">
+          <span>3D SPATIAL VIEW (Drag / Touch to Orbit)</span>
+          <span id="viewHint">Base: a,b,c... | Top: 1,2,3... | Axis: o-o₁</span>
+        </div>
+        <canvas id="canvas3d"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <span>2D ORTHOGRAPHIC PROJECTION (XY LINE)</span>
+          <span>Solid = Visible • Dashed = Hidden</span>
+        </div>
+        <canvas id="canvas2d"></canvas>
+      </div>
+    </div>
+    <div class="info-bar" id="statusText"></div>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const state = {
+  solid: 'prism5',
+  refPlane: 'HP',
+  baseOrient: 'perp',
+  restCond: 'edge',
+  stage: '3',
+  theta: 35,
+  phi: 45,
+  stage3Mode: 'edge',
+  baseSize: 32,
+  height: 65,
+  yaw: -0.62,
+  pitch: 0.40,
+  animating: false
+};
+
+function buildSolidGeometry() {
+  const s = state.solid;
+  const R = state.baseSize * 0.65;
+  const H = s === 'cube' ? state.baseSize * 1.15 : state.height;
+  let n = 4, isPyr = false, isRev = false;
+
+  if (s === 'cube' || s === 'prism4' || s === 'cuboid') n = 4;
+  else if (s === 'prism3') n = 3;
+  else if (s === 'prism5') n = 5;
+  else if (s === 'prism6') n = 6;
+  else if (s === 'pyr3') { n = 3; isPyr = true; }
+  else if (s === 'pyr4') { n = 4; isPyr = true; }
+  else if (s === 'pyr5') { n = 5; isPyr = true; }
+  else if (s === 'pyr6') { n = 6; isPyr = true; }
+  else if (s === 'cylinder') { n = 12; isRev = true; }
+  else if (s === 'cone') { n = 12; isPyr = true; isRev = true; }
+
+  let rotOffset = 0;
+  if (state.baseOrient === 'perp') {
+    rotOffset = Math.PI / n;
+  } else if (state.baseOrient === 'corner') {
+    rotOffset = 0;
+  } else {
+    rotOffset = Math.PI / 2 - Math.PI / n;
+  }
+
+  const basePts = [];
+  for (let i = 0; i < n; i++) {
+    const ang = rotOffset + (2 * Math.PI * i) / n;
+    let x = R * Math.cos(ang);
+    let y = R * Math.sin(ang);
+    if (s === 'cuboid') {
+      x = (i === 0 || i === 3 ? 1 : -1) * (state.baseSize * 0.45);
+      y = (i === 0 || i === 1 ? 1 : -1) * (state.baseSize * 0.72);
+    }
+    basePts.push({
+      x, y, z: 0,
+      label: isRev ? `${i + 1}` : String.fromCharCode(97 + i),
+      isAxis: false
+    });
+  }
+
+  const topPts = [];
+  if (isPyr) {
+    topPts.push({ x: 0, y: 0, z: H, label: 'o', isAxis: true });
+  } else {
+    for (let i = 0; i < n; i++) {
+      topPts.push({
+        x: basePts[i].x,
+        y: basePts[i].y,
+        z: H,
+        label: isRev ? `${i + 1}₁` : `${i + 1}`,
+        isAxis: false
+      });
+    }
+  }
+
+  const axisBase = { x: 0, y: 0, z: 0, label: 'o₁', isAxis: true };
+  const axisTop = isPyr ? topPts[0] : { x: 0, y: 0, z: H, label: 'o', isAxis: true };
+
+  const verts = basePts.concat(topPts);
+  const edges = [];
+  for (let i = 0; i < n; i++) {
+    edges.push([i, (i + 1) % n]);
+  }
+  if (isPyr) {
+    for (let i = 0; i < n; i++) {
+      if (!isRev || i % 3 === 0) edges.push([i, n]);
+    }
+  } else {
+    for (let i = 0; i < n; i++) {
+      edges.push([n + i, n + ((i + 1) % n)]);
+      if (!isRev || i % 3 === 0) edges.push([i, n + i]);
+    }
+  }
+
+  return { verts, edges, basePts, topPts, axisBase, axisTop, H, isPyr, isRev, n };
+}
+
+function getEffectiveAngles(geom) {
+  let t2 = (state.theta * Math.PI) / 180;
+  let maxX = -Infinity;
+  geom.basePts.forEach(p => { if (p.x > maxX) maxX = p.x; });
+
+  if (state.restCond === 'longEdge') {
+    t2 = geom.isPyr ? Math.atan2(geom.H, maxX) : Math.PI / 2;
+  } else if (state.restCond === 'face') {
+    const apothem = maxX * Math.cos(Math.PI / geom.n);
+    t2 = geom.isPyr ? Math.atan2(geom.H, Math.max(10, apothem)) : Math.PI / 2;
+  }
+
+  const rawT3 = state.stage3Mode === 'parallel' ? 0 : (state.phi * Math.PI) / 180;
+  let t3 = rawT3;
+  let isApparent = false;
+
+  if (state.stage3Mode === 'trueAxis' && rawT3 > 0.01) {
+    const axisTilt = Math.max(0.15, Math.sin(t2));
+    const ratio = Math.min(0.98, Math.sin(rawT3) / axisTilt);
+    t3 = Math.asin(ratio);
+    isApparent = true;
+  }
+
+  return {
+    t2,
+    t3,
+    deg2: Math.round((t2 * 180) / Math.PI),
+    deg3: Math.round((t3 * 180) / Math.PI),
+    rawDeg3: Math.round((rawT3 * 180) / Math.PI),
+    isApparent
+  };
+}
+
+function transformPointList(rawPts, maxX, cx0, cy0, stageNum, t2, t3) {
+  let pts = rawPts.map(v => ({ ...v }));
+
+  if (stageNum >= 2) {
+    pts = pts.map(p => {
+      const dx = p.x - maxX;
+      const dz = p.z;
+      return {
+        ...p,
+        x: maxX + dx * Math.cos(t2) - dz * Math.sin(t2),
+        z: dx * Math.sin(t2) + dz * Math.cos(t2)
+      };
+    });
+  }
+
+  pts = pts.map(p => ({ ...p, x: p.x - cx0, y: p.y - cy0 }));
+
+  if (stageNum >= 3) {
+    pts = pts.map(p => ({
+      ...p,
+      x: p.x * Math.cos(t3) - p.y * Math.sin(t3),
+      y: p.x * Math.sin(t3) + p.y * Math.cos(t3)
+    }));
+  }
+
+  return pts;
+}
+
+function transformSolid(geom, stageNum) {
+  const ang = getEffectiveAngles(geom);
+  let maxX = -Infinity;
+  geom.basePts.forEach(p => { if (p.x > maxX) maxX = p.x; });
+
+  const stage2Temp = geom.verts.map(p => {
+    const dx = p.x - maxX;
+    const dz = p.z;
+    return {
+      x: stageNum >= 2 ? maxX + dx * Math.cos(ang.t2) - dz * Math.sin(ang.t2) : p.x,
+      y: p.y
+    };
+  });
+  const cx0 = stage2Temp.reduce((a, b) => a + b.x, 0) / stage2Temp.length;
+  const cy0 = stage2Temp.reduce((a, b) => a + b.y, 0) / stage2Temp.length;
+
+  let pts = transformPointList(geom.verts, maxX, cx0, cy0, stageNum, ang.t2, ang.t3);
+  let axPts = transformPointList([geom.axisBase, geom.axisTop], maxX, cx0, cy0, stageNum, ang.t2, ang.t3);
+
+  let minZ = Infinity;
+  pts.forEach(p => { if (p.z < minZ) minZ = p.z; });
+
+  pts = pts.map(p => ({ ...p, z: p.z - minZ }));
+  axPts = axPts.map(p => ({ ...p, z: p.z - minZ }));
+
+  if (state.refPlane === 'VP') {
+    pts = pts.map(p => ({ ...p, y: p.z + 12, z: p.y + 45 }));
+    axPts = axPts.map(p => ({ ...p, y: p.z + 12, z: p.y + 45 }));
+  } else {
+    pts = pts.map(p => ({ ...p, y: p.y + 45 }));
+    axPts = axPts.map(p => ({ ...p, y: p.y + 45 }));
+  }
+
+  return { pts, axPts, ang };
+}
+
+function drawAngleArc2D(ctx, cx, cy, startRad, endRad, radius, labelText, color) {
+  if (Math.abs(endRad - startRad) < 0.03) return;
+  ctx.save();
+  ctx.beginPath();
+  const antiClockwise = endRad < startRad;
+  ctx.arc(cx, cy, radius, startRad, endRad, antiClockwise);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  const midRad = (startRad + endRad) / 2;
+  const lx = cx + (radius + 14) * Math.cos(midRad);
+  const ly = cy + (radius + 14) * Math.sin(midRad);
+  ctx.fillStyle = color;
+  ctx.font = 'bold 11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(labelText, lx, ly);
+  ctx.restore();
+}
+
+function draw3D(geom, activeStage) {
+  const canvas = $('canvas3d');
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const w = rect.width, h = rect.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const proj = (x, y, z) => {
+    const px = x, py = y - 45, pz = z - 30;
+    const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+    const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+    const x1 = px * cy - py * sy;
+    const y1 = px * sy + py * cy;
+    const y2 = y1 * cp - pz * sp;
+    const z2 = y1 * sp + pz * cp;
+    const scale = Math.min(w, h) / 185;
+    return { sx: w * 0.5 + x1 * scale, sy: h * 0.54 - z2 * scale, depth: y2 };
+  };
+
+  const drawQuad = (pts3, fill, stroke) => {
+    ctx.beginPath();
+    pts3.forEach((p, i) => {
+      const s = proj(p[0], p[1], p[2]);
+      i === 0 ? ctx.moveTo(s.sx, s.sy) : ctx.lineTo(s.sx, s.sy);
+    });
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  };
+
+  drawQuad([[-78, 0, 0], [78, 0, 0], [78, 0, 95], [-78, 0, 95]], 'rgba(56,189,248,0.10)', 'rgba(56,189,248,0.45)');
+  drawQuad([[-78, 0, 0], [78, 0, 0], [78, 95, 0], [-78, 95, 0]], 'rgba(16,185,129,0.10)', 'rgba(16,185,129,0.45)');
+
+  const xy1 = proj(-80, 0, 0), xy2 = proj(80, 0, 0);
+  ctx.beginPath();
+  ctx.moveTo(xy1.sx, xy1.sy); ctx.lineTo(xy2.sx, xy2.sy);
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.2; ctx.stroke();
+  ctx.fillStyle = '#f59e0b'; ctx.font = 'bold 12px sans-serif';
+  ctx.fillText('X', xy1.sx - 14, xy1.sy + 4);
+  ctx.fillText('Y', xy2.sx + 6, xy2.sy + 4);
+  ctx.fillStyle = '#38bdf8'; ctx.fillText('VP', proj(-70, 0, 84).sx, proj(-70, 0, 84).sy);
+  ctx.fillStyle = '#10b981'; ctx.fillText('HP', proj(-70, 84, 0).sx, proj(-70, 84, 0).sy);
+
+  const { pts, axPts, ang } = transformSolid(geom, activeStage);
+  const sPts = pts.map(p => proj(p.x, p.y, p.z));
+  const sAx = axPts.map(p => proj(p.x, p.y, p.z));
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.setLineDash([6, 3, 2, 3]);
+  ctx.moveTo(sAx[0].sx, sAx[0].sy);
+  ctx.lineTo(sAx[1].sx, sAx[1].sy);
+  ctx.strokeStyle = '#f43f5e';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.restore();
+
+  geom.edges.forEach(([i, j]) => {
+    const p1 = pts[i], p2 = pts[j];
+    const onRef = state.refPlane === 'HP'
+      ? (p1.z < 0.6 && p2.z < 0.6)
+      : (p1.y < 12.6 && p2.y < 12.6);
+    ctx.beginPath();
+    ctx.moveTo(sPts[i].sx, sPts[i].sy);
+    ctx.lineTo(sPts[j].sx, sPts[j].sy);
+    ctx.strokeStyle = (activeStage >= 2 && onRef) ? '#f59e0b' : '#f8fafc';
+    ctx.lineWidth = (activeStage >= 2 && onRef) ? 2.6 : 1.8;
+    ctx.stroke();
+  });
+
+  if (activeStage >= 2 && ang.deg2 > 0) {
+    let pivotIdx = 0, oppIdx = 0;
+    if (state.refPlane === 'HP') {
+      pts.slice(0, geom.n).forEach((p, idx) => {
+        if (p.z < pts[pivotIdx].z) pivotIdx = idx;
+        if (p.z > pts[oppIdx].z) oppIdx = idx;
+      });
+    } else {
+      pts.slice(0, geom.n).forEach((p, idx) => {
+        if (p.y < pts[pivotIdx].y) pivotIdx = idx;
+        if (p.y > pts[oppIdx].y) oppIdx = idx;
+      });
+    }
+    const pv = pts[pivotIdx];
+    const op = pts[oppIdx];
+    const pPivot3 = proj(pv.x, pv.y, pv.z);
+    const pOpp3 = proj(op.x, op.y, op.z);
+    const pRef3 = state.refPlane === 'HP'
+      ? proj(op.x, op.y, pv.z)
+      : proj(op.x, pv.y, op.z);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([4, 3]);
+    ctx.moveTo(pPivot3.sx, pPivot3.sy);
+    ctx.lineTo(pRef3.sx, pRef3.sy);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+
+    const aRef = Math.atan2(pRef3.sy - pPivot3.sy, pRef3.sx - pPivot3.sx);
+    const aTilt = Math.atan2(pOpp3.sy - pPivot3.sy, pOpp3.sx - pPivot3.sx);
+    const sym2 = state.refPlane === 'HP' ? 'θ' : 'φ';
+    drawAngleArc2D(ctx, pPivot3.sx, pPivot3.sy, aRef, aTilt, 28, `${sym2}=${ang.deg2}°`, '#fbbf24');
+  }
+
+  if (activeStage === 3 && ang.deg3 > 0) {
+    const o1 = axPts[0], o2 = axPts[1];
+    const pO1 = proj(o1.x, o1.y, o1.z);
+    const pO2 = proj(o2.x, o2.y, o2.z);
+    const pXYRef = proj(o1.x + 35, o1.y, o1.z);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([4, 3]);
+    ctx.moveTo(pO1.sx, pO1.sy);
+    ctx.lineTo(pXYRef.sx, pXYRef.sy);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+
+    const aBase = Math.atan2(pXYRef.sy - pO1.sy, pXYRef.sx - pO1.sx);
+    const aRot = Math.atan2(pO2.sy - pO1.sy, pO2.sx - pO1.sx);
+    const sym3 = state.refPlane === 'HP' ? (ang.isApparent ? 'β' : 'φ') : (ang.isApparent ? 'α' : 'θ');
+    drawAngleArc2D(ctx, pO1.sx, pO1.sy, aBase, aRot, 26, `${sym3}=${ang.deg3}°`, '#38bdf8');
+  }
+
+  ctx.font = 'bold 11px sans-serif';
+  sPts.forEach((sp, idx) => {
+    if (geom.isRev && idx % 3 !== 0 && idx !== pts.length - 1) return;
+    const isTop = idx >= geom.n;
+    ctx.fillStyle = isTop ? '#38bdf8' : '#fcd34d';
+    ctx.beginPath();
+    ctx.arc(sp.sx, sp.sy, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillText(pts[idx].label, sp.sx + 5, sp.sy - 4);
+  });
+
+  ctx.fillStyle = '#fb7185';
+  sAx.forEach((sa, idx) => {
+    if (geom.isPyr && idx === 1) return;
+    ctx.fillText(axPts[idx].label, sa.sx + 5, sa.sy + 10);
+  });
+
+  ctx.fillStyle = 'rgba(15,23,42,0.82)';
+  ctx.fillRect(10, 10, 195, 44);
+  ctx.strokeStyle = '#334155';
+  ctx.strokeRect(10, 10, 195, 44);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 11px sans-serif';
+  ctx.fillText(`STAGE ${activeStage} (${state.refPlane === 'HP' ? 'ON HP' : 'ON VP'})`, 18, 26);
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = '11px sans-serif';
+  ctx.fillText(`Tilt: ${ang.deg2}°  |  Stage 3 Rot: ${ang.deg3}°`, 18, 43);
+}
+
+function draw2D(geom) {
+  const canvas = $('canvas2d');
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const w = rect.width, h = rect.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const xyY = h * 0.50;
+  ctx.beginPath();
+  ctx.moveTo(24, xyY); ctx.lineTo(w - 24, xyY);
+  ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = '#0f172a'; ctx.font = 'bold 13px sans-serif';
+  ctx.fillText('X', 10, xyY + 4);
+  ctx.fillText('Y', w - 18, xyY + 4);
+
+  const stagesToDraw = state.stage === 'all' ? [1, 2, 3] : [Number(state.stage)];
+  const scale = Math.min(w / (stagesToDraw.length * 145), h / 220);
+
+  stagesToDraw.forEach((st, idx) => {
+    const centerX = stagesToDraw.length === 1
+      ? w * 0.5
+      : w * (0.2 + idx * 0.31);
+
+    const { pts, axPts, ang } = transformSolid(geom, st);
+
+    ctx.fillStyle = '#0284c7';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`STAGE ${st}`, centerX, 22);
+    ctx.textAlign = 'left';
+
+    const maxY = Math.max(...pts.map(p => p.y));
+    const minY = Math.min(...pts.map(p => p.y));
+    const midY = (maxY + minY) / 2;
+
+    const maxZ = Math.max(...pts.map(p => p.z));
+    const minZ = Math.min(...pts.map(p => p.z));
+    const midZ = (maxZ + minZ) / 2;
+
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 0.8;
+    pts.forEach((p, i) => {
+      if (geom.isRev && i % 3 !== 0 && i !== pts.length - 1) return;
+      const sx = centerX + p.x * scale;
+      ctx.beginPath();
+      ctx.moveTo(sx, xyY - p.z * scale);
+      ctx.lineTo(sx, xyY + p.y * scale);
+      ctx.stroke();
+    });
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([5, 3, 1.5, 3]);
+    ctx.moveTo(centerX + axPts[0].x * scale, xyY - axPts[0].z * scale);
+    ctx.lineTo(centerX + axPts[1].x * scale, xyY - axPts[1].z * scale);
+    ctx.moveTo(centerX + axPts[0].x * scale, xyY + axPts[0].y * scale);
+    ctx.lineTo(centerX + axPts[1].x * scale, xyY + axPts[1].y * scale);
+    ctx.strokeStyle = '#e11d48';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.restore();
+
+    geom.edges.forEach(([i, j]) => {
+      const p1 = pts[i], p2 = pts[j];
+      const isHidden = ((p1.y + p2.y) / 2) < midY - 2;
+      ctx.beginPath();
+      ctx.setLineDash(isHidden ? [5, 4] : []);
+      ctx.moveTo(centerX + p1.x * scale, xyY - p1.z * scale);
+      ctx.lineTo(centerX + p2.x * scale, xyY - p2.z * scale);
+      ctx.strokeStyle = isHidden ? '#64748b' : '#0f172a';
+      ctx.lineWidth = isHidden ? 1.2 : 2.0;
+      ctx.stroke();
+    });
+
+    geom.edges.forEach(([i, j]) => {
+      const p1 = pts[i], p2 = pts[j];
+      const isHidden = ((p1.z + p2.z) / 2) < midZ - 2;
+      ctx.beginPath();
+      ctx.setLineDash(isHidden ? [5, 4] : []);
+      ctx.moveTo(centerX + p1.x * scale, xyY + p1.y * scale);
+      ctx.lineTo(centerX + p2.x * scale, xyY + p2.y * scale);
+      ctx.strokeStyle = isHidden ? '#64748b' : '#0f172a';
+      ctx.lineWidth = isHidden ? 1.2 : 2.0;
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+
+    if (st === 2 && ang.deg2 > 0) {
+      if (state.refPlane === 'HP') {
+        let pv = pts[0], op = pts[0];
+        pts.slice(0, geom.n).forEach(p => {
+          if (p.z < pv.z) pv = p;
+          if (p.z > op.z) op = p;
+        });
+        const px = centerX + pv.x * scale;
+        const py = xyY - pv.z * scale;
+        const ox = centerX + op.x * scale;
+        const oy = xyY - op.z * scale;
+        const aTilt = Math.atan2(oy - py, ox - px);
+        drawAngleArc2D(ctx, px, py, Math.PI, aTilt, 26, `θ=${ang.deg2}°`, '#d97706');
+      } else {
+        let pv = pts[0], op = pts[0];
+        pts.slice(0, geom.n).forEach(p => {
+          if (p.y < pv.y) pv = p;
+          if (p.y > op.y) op = p;
+        });
+        const px = centerX + pv.x * scale;
+        const py = xyY + pv.y * scale;
+        const ox = centerX + op.x * scale;
+        const oy = xyY + op.y * scale;
+        const aTilt = Math.atan2(oy - py, ox - px);
+        drawAngleArc2D(ctx, px, py, Math.PI, aTilt, 26, `φ=${ang.deg2}°`, '#0284c7');
+      }
+    }
+
+    if (st === 3 && ang.deg3 > 0) {
+      const o1 = axPts[0], o2 = axPts[1];
+      if (state.refPlane === 'HP') {
+        const x1 = centerX + o1.x * scale, y1 = xyY + o1.y * scale;
+        const x2 = centerX + o2.x * scale, y2 = xyY + o2.y * scale;
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([4, 3]);
+        ctx.moveTo(x1 - 35, y1); ctx.lineTo(x1 + 35, y1);
+        ctx.strokeStyle = '#0284c7';
+        ctx.stroke();
+        ctx.restore();
+        const aAxis = Math.atan2(y2 - y1, x2 - x1);
+        const baseDir = Math.cos(aAxis) >= 0 ? 0 : Math.PI;
+        const sym = ang.isApparent ? `β=${ang.deg3}°` : `φ=${ang.deg3}°`;
+        drawAngleArc2D(ctx, x1, y1, baseDir, aAxis, 26, sym, '#0284c7');
+      } else {
+        const x1 = centerX + o1.x * scale, y1 = xyY - o1.z * scale;
+        const x2 = centerX + o2.x * scale, y2 = xyY - o2.z * scale;
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([4, 3]);
+        ctx.moveTo(x1 - 35, y1); ctx.lineTo(x1 + 35, y1);
+        ctx.strokeStyle = '#d97706';
+        ctx.stroke();
+        ctx.restore();
+        const aAxis = Math.atan2(y2 - y1, x2 - x1);
+        const baseDir = Math.cos(aAxis) >= 0 ? 0 : Math.PI;
+        const sym = ang.isApparent ? `α=${ang.deg3}°` : `θ=${ang.deg3}°`;
+        drawAngleArc2D(ctx, x1, y1, baseDir, aAxis, 26, sym, '#d97706');
+      }
+    }
+
+    ctx.font = 'bold 10px sans-serif';
+    pts.forEach((p, i) => {
+      if (geom.isRev && i % 3 !== 0 && i !== pts.length - 1) return;
+      const sx = centerX + p.x * scale;
+      const fy = xyY - p.z * scale;
+      const ty = xyY + p.y * scale;
+      ctx.fillStyle = '#b45309';
+      ctx.fillText(`${p.label}'`, sx + 3, fy - 3);
+      ctx.fillStyle = '#0369a1';
+      ctx.fillText(`${p.label}`, sx + 3, ty + 10);
+    });
+  });
+}
+
+function updateSummary() {
+  const solidName = $('solidType').options[$('solidType').selectedIndex].text;
+  const condName = $('restCond').options[$('restCond').selectedIndex].text;
+  const s3Name = $('stage3Mode').options[$('stage3Mode').selectedIndex].text;
+  const geom = buildSolidGeometry();
+  const ang = getEffectiveAngles(geom);
+  const appNote = ang.isApparent ? ` → Apparent Angle = <strong>${ang.deg3}°</strong>` : '';
+
+  $('statusText').innerHTML =
+    `<strong>Active KTU Case:</strong> ${solidName} • <strong>Resting ON ${state.refPlane}</strong> (${condName}) • ` +
+    `Stage 2 Tilt = <strong>${ang.deg2}°</strong> • Stage 3: <strong>${s3Name} (${ang.rawDeg3}°${appNote})</strong>.`;
+}
+
+function render() {
+  $('thetaVal').textContent = `${state.theta}°`;
+  $('phiVal').textContent = `${state.phi}°`;
+  $('baseVal').textContent = state.baseSize;
+  $('heightVal').textContent = state.height;
+
+  const geom = buildSolidGeometry();
+  const active3D = state.stage === 'all' ? 3 : Number(state.stage);
+  draw3D(geom, active3D);
+  draw2D(geom);
+  updateSummary();
+}
+
+['solidType', 'refPlane', 'baseOrient', 'restCond', 'stage3Mode'].forEach(id => {
+  $(id).addEventListener('change', e => {
+    const map = { solidType: 'solid', refPlane: 'refPlane', baseOrient: 'baseOrient', restCond: 'restCond', stage3Mode: 'stage3Mode' };
+    state[map[id]] = e.target.value;
+    render();
+  });
+});
+
+$('thetaSlider').addEventListener('input', e => { state.theta = +e.target.value; render(); });
+$('phiSlider').addEventListener('input', e => { state.phi = +e.target.value; render(); });
+$('baseSlider').addEventListener('input', e => { state.baseSize = +e.target.value; render(); });
+$('heightSlider').addEventListener('input', e => { state.height = +e.target.value; render(); });
+
+document.querySelectorAll('#stageBtns button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#stageBtns button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.stage = btn.dataset.stage;
+    render();
+  });
+});
+
+let dragging = false, lastX = 0, lastY = 0;
+const startDrag = (x, y) => { dragging = true; lastX = x; lastY = y; };
+const moveDrag = (x, y) => {
+  if (!dragging) return;
+  state.yaw += (x - lastX) * 0.01;
+  state.pitch = Math.max(-1.2, Math.min(1.2, state.pitch + (y - lastY) * 0.01));
+  lastX = x; lastY = y;
+  render();
+};
+
+$('canvas3d').addEventListener('mousedown', e => startDrag(e.clientX, e.clientY));
+window.addEventListener('mouseup', () => dragging = false);
+window.addEventListener('mousemove', e => moveDrag(e.clientX, e.clientY));
+
+$('canvas3d').addEventListener('touchstart', e => {
+  if (e.touches.length === 1) startDrag(e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: true });
+window.addEventListener('touchend', () => dragging = false);
+window.addEventListener('touchmove', e => {
+  if (dragging && e.touches.length === 1) moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+}, { passive: true });
+
+$('animBtn').addEventListener('click', () => {
+  if (state.animating) return;
+  state.animating = true;
+  const targetTheta = state.theta || 35;
+  const targetPhi = state.phi || 45;
+  let step = 0;
+  const timer = setInterval(() => {
+    step++;
+    if (step <= 25) {
+      state.stage = '1';
+      state.theta = 0;
+      state.phi = 0;
+    } else if (step <= 75) {
+      state.stage = '2';
+      state.theta = Math.round(((step - 25) / 50) * targetTheta);
+    } else if (step <= 125) {
+      state.stage = '3';
+      state.phi = Math.round(((step - 75) / 50) * targetPhi);
+    } else {
+      state.stage = 'all';
+      clearInterval(timer);
+      state.animating = false;
+    }
+    document.querySelectorAll('#stageBtns button').forEach(b => {
+      b.classList.toggle('active', b.dataset.stage === state.stage);
+    });
+    $('thetaSlider').value = state.theta;
+    $('phiSlider').value = state.phi;
+    render();
+  }, 30);
+});
+
+window.addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>
